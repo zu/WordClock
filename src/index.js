@@ -21,6 +21,8 @@ const { nowInTimezone } = require('./now');
 const { loadConfig } = require('./config');
 const { findActiveEvent } = require('./events');
 const { createEffectScheduler } = require('./effect-scheduler');
+const { readAmbientLux } = require('./ambient-light');
+const { createAutoBrightness } = require('./auto-brightness');
 const effects = require('./effects');
 const { createServer } = require('./server');
 
@@ -43,6 +45,7 @@ const scheduler = createEffectScheduler({
     durationMs: EFFECT_DURATION_MS
 });
 let lastActiveEventId = null;
+const autoBrightness = createAutoBrightness();
 
 function run() {
     setInterval(() => {
@@ -65,6 +68,14 @@ function run() {
 
         const color = activeEvent ? activeEvent.color : config.color;
 
+        const ambientSettings = config.ambientLight || {};
+        const ambientFactor = ambientSettings.enabled
+            ? autoBrightness.update(readAmbientLux(ambientSettings), ambientSettings)
+            : null;
+        const effectFactor = ambientFactor === null ? 1 : ambientFactor;
+        const brightness = (ambientFactor === null ? config.brightness : config.brightness * ambientFactor);
+        const dotBrightness = (ambientFactor === null ? config.dotBrightness : config.dotBrightness * ambientFactor);
+
         let effectFrame = null;
         if (activeEvent && activeEvent.effect !== 'none' && effects[activeEvent.effect]) {
             const { playing, elapsedMs } = scheduler.tick(Date.now());
@@ -77,17 +88,17 @@ function run() {
 
         if (effectFrame) {
             for (const { led, r, g, b } of effectFrame) {
-                clock.set(led, r, g, b);
+                clock.set(led, scale(r, effectFactor), scale(g, effectFactor), scale(b, effectFactor));
             }
         } else {
             const { on, dim } = getLedsForTime(now);
 
             for (const led of on) {
-                clock.set(led, scale(color.r, config.brightness), scale(color.g, config.brightness), scale(color.b, config.brightness));
+                clock.set(led, scale(color.r, brightness), scale(color.g, brightness), scale(color.b, brightness));
             }
 
             for (const led of dim) {
-                clock.set(led, scale(color.r, config.dotBrightness), scale(color.g, config.dotBrightness), scale(color.b, config.dotBrightness));
+                clock.set(led, scale(color.r, dotBrightness), scale(color.g, dotBrightness), scale(color.b, dotBrightness));
             }
         }
 

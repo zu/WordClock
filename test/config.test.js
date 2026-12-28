@@ -15,6 +15,9 @@ afterEach(() => {
     delete process.env.WORDCLOCK_BRIGHTNESS;
     delete process.env.WORDCLOCK_DOT_BRIGHTNESS;
     delete process.env.WORDCLOCK_TIMEZONE;
+    delete process.env.WORDCLOCK_AMBIENT_LIGHT_ENABLED;
+    delete process.env.WORDCLOCK_AMBIENT_LIGHT_FILE;
+    delete process.env.WORDCLOCK_AMBIENT_LIGHT_COMMAND;
 });
 
 test('loadConfig falls back to defaults when no file/env present', () => {
@@ -37,4 +40,16 @@ test('env vars override the saved file', () => {
 test('WORDCLOCK_COLOR env var parses r,g,b', () => {
     process.env.WORDCLOCK_COLOR = '10,20,30';
     assert.deepEqual(loadConfig().color, { r: 10, g: 20, b: 30 });
+});
+
+test('ambientLight env overrides merge without dropping defaults', () => {
+    saveConfig({ ambientLight: { maxLux: 300 } });
+    process.env.WORDCLOCK_AMBIENT_LIGHT_ENABLED = 'true';
+    process.env.WORDCLOCK_AMBIENT_LIGHT_FILE = '/tmp/lux';
+
+    const ambient = loadConfig().ambientLight;
+    assert.equal(ambient.enabled, true);
+    assert.equal(ambient.path, '/tmp/lux');
+    assert.equal(ambient.maxLux, 300);
+    assert.equal(ambient.minLux, DEFAULTS.ambientLight.minLux);
 });
